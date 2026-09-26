@@ -1,0 +1,106 @@
+## TASK 2.1
+
+If two deliveries with the same `event_id` have the same ingestion time (`ingested_at`), SQL will sort them randomly. This means that the `ROW_NUMBER()` function may return a different row each time. 
+To ensure the result is always the same, I added `event_time DESC` as a second sort condition in the ORDER BY clause of the window function (`ORDER BY ingested_at DESC, event_time DESC`).
+
+
+## TASK 2.2
+
+In SQL, the `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` function counts rows, not calendar days. If there were no events on any given day, those days will not appear in the table. The problem is that SQL will take the last 7 rows, which may span 10 calendar days, and count based on them, omitting the other calendar days. This will distort the actual sales picture. 
+To fix this, you need to create a series of all calendar dates from the first event to today for each application (using `generate_series`). Next, join this series with our data using a `LEFT JOIN`, and fill in the days without sales with zeros using `COALESCE(daily_revenue, 0)`. 
+
+
+## TASK 2.3
+
+I chose a `FULL OUTER JOIN` to combine all rows from both tables into a single table, regardless of whether there was revenue in the revenue table on a given date or not, and the same logic applied to the expense table.
+If there were no sales on any given day, an INNER JOIN or LEFT JOIN would simply remove that day from the result, causing us to underreport expenses. Conversely, if there was revenue without advertising expenses, we would lose that revenue.
+A `FULL OUTER JOIN`, combined with `COALESCE` and `NULLIF`, ensures that we retain 100% of the revenue and expense data, correctly reflecting days with 0% ROAS or purely organic revenue—when there was revenue but no advertising expenses.
+
+
+## TASK 2.4
+
+In my opinion, you should filter by `ingested_at`, because events from mobile devices may arrive with a delay (for example, when the user didn’t have an internet connection). Filtering by `ingested_at` ensures that we capture all new or corrected records that the database has logged recently, regardless of when the event actually occurred.
+An optimal check window might be every 3–7 days from the last upload date.
+There is a risk that corrections will arrive later than this window (for example, on the 8th day); without manual adjustment, they will not be included in the cleaned table. Implementing an incremental approach requires slightly more resources, as an additional check of all data is performed to ensure that only new, unique data is added. 
+
+## TASK 2.5
+
+Duplicate check: If duplicates exist, revenue metrics are compromised in subsequent stages, so the pipeline must terminate immediately.   
+Revenue anomaly check: Identifies negative revenue or extreme values exceeding $10,000. I will trigger a warning for manual review.   
+Event time check: Checks whether the `event_time` value lies in the future relative to `ingested_at` or the current time. Parsing must be stopped because it will disrupt the incremental loading of data.
+
+## TASK 3.2
+
+If the script crashes halfway through writing the Parquet files, it will leave behind incomplete files. The data will then be read incorrectly because it is incorrect and incomplete.
+Instead of writing directly to the destination folder, we first write everything to a temporary folder. If everything is written without errors, the data is moved to the final folder. If a failure occurs, the temporary folder is deleted, and the old, completed data remains intact.
+
+## TASK 3.3
+
+**Issues**
+1. Type casting using `.astype(float)` can lead to errors if the data is incorrect.
+2. Using `str.startswith(day)` may fail if `event_time` contains a `NaN` value and will not be able to correctly match different time data.
+3. Concatenating dimensions by joining strings (`app_id + “-” + media_source`) will result in incorrect data aggregation. You must group by individual columns.
+4. Using a loop, which is slower, instead of aggregating with `groupby`.
+
+**What's been fixed**
+- Replaced the `iterrows()` loop with `.groupby()`.
+- Replaced commas in numbers by filling in incorrect data and empty values with zeros (0.0).
+- When importing CSV files, only the necessary columns were loaded.
+- Instead of two merged columns, separate columns (`app_id`, `media_source`) are returned.
+
+## TASK 4.1
+
+Each row in the fact table represents daily aggregated metrics for a specific app, media source, campaign, and country on a single calendar day.
+**Fact Table:** `daily_performance`
+**Grain:** One row per `date` + `app_id` + `media_source` + `campaign` + `country`.
+**Measures:** `total_revenue_usd`, `total_cost_usd`, `event_count`, `impressions`, `clicks`.
+**Foreign Keys:** `date_id`, `app_id`, `campaign_id`, `country_id`.
+
+**Dimension Tables:**
+- `dim_date`: `date_id`, `day_of_week`, `month`, `year`.
+- `dim_app`: `app_id`, `app_name`, `platform`, `store_id`, `launched_on`.
+- `dim_campaign`: `campaign_id`, `campaign_name`, `media_source`.
+- `dim_country`: `country_id`. `country_code`
+
+## TASK 4.2
+
+I would use the Slowly Changing Dimension Type 2 approach. Instead of overwriting the campaign name, a new record is added with a new key, the date from which it is valid, and a flag indicating that it is the current key. In this case, the original campaign ID remains unchanged, and a new key is created as a system key for the new version of the name. The old record remains, but it includes the date until which it was valid. This will, of course, increase the complexity of queries, since analysts will have to add additional filtering based on whether the key is current.
+
+## TASK 4.3
+
+To the Marketer: idempotence is like the floor button in an elevator: no matter how many times you press it, you’ll still end up on the same floor. Similarly, a script is idempotent if you run it once or ten times—it will still produce the exact same result. 
+To the engineer: A regular `INSERT INTO ... SELECT` statement simply adds new rows to the end of the table. If you run it twice, it will duplicate all the data. To fix this, you can use `UPSERT`, which will compare the data and add only new, unique records, or you can delete the entire target partition before inserting the reprocessed data.
+
+## TASK 4.4
+
+I would explain to the client that using mobile devices in offline mode can cause delays in data delivery. For example, if an event occurred on the device on Monday but the user was without Wi-Fi until Thursday, the data would not reach the database until Thursday.  I would reassure the client that our system automatically backfills delayed events to their actual occurrence dates and would offer an updated version of the Monday report with a note regarding the adjustment.
+When an event from Monday arrives late on Thursday, the pipeline places it in the Monday folder based on the event's date, not the date it was received. After that, it simply recalculates the Monday report to include this new row.
+
+## TASK 4.5
+
+You should partition by `event_date`, that is, by the actual date of the event, not by when the event was inserted into the database. Analysts search for sales by transaction date. In analytics, queries regarding revenue and customer retention are generated based on the actual date.
+But suppose there is a request to show data that was uploaded to the server on a specific date; this could pose a problem because an event might have occurred on one date but been uploaded to the server on another (for example, if a user was offline for two days). It is unknown on which date a specific event was uploaded to the server, so each date would have to be checked to determine when the event was uploaded. Consequently, the query becomes significantly slower. 
+
+## TASK 5
+
+1. Check the raw data for this `app_id`:
+    - YES: Raw data exists. The issue is in the downstream transformation or cleaning.
+    - NO: The app's data provider did not send the data for Sunday.
+
+2. Check Cleaning and Quarantine:
+    - YES: There were some lines, but they all got deleted during quarantine because of an incorrect format.
+    - NO: Data was not dropped by validation rules.
+
+3. Check to see if the `app_id` for this app has been deleted or changed in the reference list:
+    - YES: The app has disappeared from the master table or someone has modified it, so when the tables were merged, the system simply lost its data. You need to correct the master table.
+    - NO: The reference guide is fine; let's check the final database.
+
+4. Check the final table in the database using an SQL query:
+    - YES: If the data is in the database, then the problem is most likely with the BI system, on the dashboard.
+    - NO: There is no “pyfxbnm” in the database; the problem lies in the pipeline partitioning.
+
+5. Check BI dashboard dilters and settings:
+    - YES: Someone messed up the filters or the formula on the dashboard. You just need to edit the filters.
+    - NO: I'm assigning this task to the technical team so they can check the server logs.
+
+
