@@ -38,8 +38,6 @@ Event time check: Checks whether the `event_time` value lies in the future relat
 
 ## TASK 3.2
 
-## TASK 3.2
-
 The script writes each date partition with `delete_matching`: it first deletes the old files of that partition and then writes the new ones. If it dies half-way, some dates are already updated, some still have the old data, and the date being written at that moment can be empty or incomplete. Re-running the script fixes this, because the run is idempotent and rewrites the same partitions from the same input. To make it safe, I would write everything to a temporary folder first and, only after all writes succeed, move each partition into `out/events` with an atomic rename; a `_SUCCESS` marker file would tell readers that the output is complete.
 
 ## TASK 3.3
