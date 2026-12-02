@@ -14,11 +14,16 @@ CREATE TABLE IF NOT EXISTS events_clean (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-WITH new_staging_events AS(
-	SELECT *
-	FROM events_raw
-	WHERE is_test = FALSE
-    	AND ingested_at >= CURRENT_DATE - INTERVAL '2 DAYS'
+WITH watermark AS (
+    SELECT COALESCE(MAX(ingested_at), TIMESTAMP '1970-01-01') - INTERVAL '1 day' AS since_ts
+    FROM events_clean
+),
+new_staging_events AS (
+    SELECT s.*
+    FROM events_staging s
+    CROSS JOIN watermark w
+    WHERE s.is_test = FALSE
+      AND s.ingested_at > w.since_ts
 ),
 	deduplicated_staging AS (
     SELECT 
@@ -32,7 +37,7 @@ WITH new_staging_events AS(
         media_source,
         campaign,
         CASE 
-            WHEN NULLIF(TRIM(revenue_usd), '') IS NULL OR UPPER(TRIM(revenue_usd)) = 'NULL' OR revenue_usd = '' THEN 0.0
+            WHEN NULLIF(TRIM(revenue_usd), '') IS NULL OR UPPER(TRIM(revenue_usd)) = 'NULL' THEN 0.0
             ELSE REPLACE(TRIM(revenue_usd), ',', '.')::NUMERIC
         END AS revenue
     FROM (
@@ -40,7 +45,7 @@ WITH new_staging_events AS(
             *, 
             ROW_NUMBER() OVER (
                 PARTITION BY event_id 
-                ORDER BY ingested_at DESC, event_time DESC
+                ORDER BY ingested_at DESC, md5(new_staging_events::text)
             ) AS rn
         FROM new_staging_events
     ) t
