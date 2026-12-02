@@ -8,7 +8,7 @@ WITH filtred AS (
     rank_events AS (
         SELECT 
             *,
-            ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY ingested_at DESC, event_time DESC) AS rn
+            ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY ingested_at DESC, md5(filtred::text)) AS rn
         FROM filtred
 )
 SELECT 
