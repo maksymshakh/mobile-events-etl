@@ -3,8 +3,19 @@ import pandas as pd
 def load_daily(path: str, day: str) -> pd.DataFrame:
 
     # reading only the necessary columns instead of the whole file
-    use_cols = ["app_id", "media_source", "event_time", "revenue_usd"]
+    use_cols = ["event_id", "app_id", "media_source", "event_time", "ingested_at", "revenue_usd", "is_test"]
     df = pd.read_csv(path, usecols=use_cols, dtype=str)
+
+    # drop test events
+    is_test = df["is_test"].astype(str).str.lower().isin(["true", "1"])
+    df = df[~is_test]
+
+    # keep only the latest copy of each event
+    df["ingested_at"] = pd.to_datetime(df["ingested_at"], utc=True, errors="coerce")
+    df = (
+        df.sort_values(["event_id", "ingested_at"], ascending=[True, False])
+          .drop_duplicates(subset="event_id", keep="first")
+    )
 
     event_datetime = pd.to_datetime(df['event_time'], utc=True, errors="coerce")
     target_date = pd.to_datetime(day, utc=True).date()
