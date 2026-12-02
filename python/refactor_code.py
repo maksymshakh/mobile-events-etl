@@ -7,9 +7,9 @@ def rev_daily(path: str, day: str) -> pd.DataFrame:
     df = pd.read_csv(path, usecols=use_cols, dtype=str)
 
     event_datetime = pd.to_datetime(df['event_time'], utc=True, errors="coerce")
-    traget_date = pd.to_datetime(day, utc=True).date()
+    target_date = pd.to_datetime(day, utc=True).date()
 
-    df = df[event_datetime.dt.date == event_datetime].copy()
+    df = df[event_datetime.dt.date == target_date].copy()
 
     if df.empty:
         return pd.DataFrame(columns=["app_id", "media_source", "revenue_usd"])
