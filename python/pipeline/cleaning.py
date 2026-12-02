@@ -3,21 +3,39 @@ import os
 import pandas as pd
 from typing import Tuple, Dict, Any
 
-def load_raw(input_path) -> pd.DataFrame:
+def read_events_csv(path, bad_rows: list) -> pd.DataFrame:
+    def on_bad_line(fields):
+        bad_rows.append({"source_file": str(path), "raw_line": ",".join(fields)})
+        return None
+
+    return pd.read_csv(
+        path,
+        dtype=str,
+        keep_default_na=False,
+        na_values=[""],
+        on_bad_lines=on_bad_line,
+        engine="python",
+    )
+
+
+def load_raw(input_path) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    bad_rows = []
     if isinstance(input_path, (str, os.PathLike)) and os.path.isdir(input_path):
         files = sorted(glob.glob(os.path.join(input_path, "events*.csv")))
         if not files:
             raise FileNotFoundError(f"No CSV files found in {input_path}")
-        return pd.concat(
-            (pd.read_csv(f, dtype=str) for f in files),
+        df = pd.concat(
+            (read_events_csv(f, bad_rows) for f in files),
             ignore_index=True,
         )
-    return pd.read_csv(input_path, dtype=str)
+    else:
+        df = read_events_csv(input_path, bad_rows)
+    return df, pd.DataFrame(bad_rows, columns=["source_file", "raw_line"])
     
 def clean_events(filepath_or_buffer) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
 
-    df = load_raw(filepath_or_buffer)
-    rows_in = len(df)
+    df, df_bad_lines = load_raw(filepath_or_buffer)
+    rows_in = len(df) + len(df_bad_lines)
 
     if 'is_test' in df.columns:
         test_mask = df['is_test'].astype(str).str.lower().isin(['true', '1'])
@@ -43,6 +61,9 @@ def clean_events(filepath_or_buffer) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[s
     df_quarantine = df[bad_time_mask].copy()
     if not df_quarantine.empty:
         df_quarantine['reason'] = 'Invalid format'
+    if not df_bad_lines.empty:
+        df_bad_lines['reason'] = 'Malformed row'
+        df_quarantine = pd.concat([df_quarantine, df_bad_lines], ignore_index=True)
 
     df_clean = df[~bad_time_mask].copy()
 
