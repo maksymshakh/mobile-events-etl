@@ -1,7 +1,8 @@
 ## TASK 2.1
 
-If two deliveries with the same `event_id` have the same ingestion time (`ingested_at`), SQL will sort them randomly. This means that the `ROW_NUMBER()` function may return a different row each time. 
-To ensure the result is always the same, I added `event_time DESC` as a second sort condition in the ORDER BY clause of the window function (`ORDER BY ingested_at DESC, event_time DESC`).
+If two copies of the same `event_id` have the same `ingested_at`, `ROW_NUMBER()` can pick a different copy on each run, because the database does not guarantee the order of tied rows. Adding `event_time` as a second sort key does not help: duplicates are the same event sent again, so their `event_time` is usually identical.
+To make the result deterministic, I use a hash of the whole row as the last sort key: `ORDER BY ingested_at DESC, md5(f::text)`. If two rows differ in any column, they get different hashes and always sort in the same order. If the hashes are equal, the rows are identical, so it does not matter which one we keep.
+In production I would prefer a technical unique key added at ingestion (for example, a load sequence number or source file + line number) and use it as the tie-breaker instead of a hash.
 
 
 ## TASK 2.2
