@@ -26,7 +26,7 @@ WITH filtred AS (
 		FROM (
 			SELECT 
 				*, 
-				ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY ingested_at DESC, event_time DESC) AS rn 
+				ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY ingested_at DESC, md5(filtred::text)) AS rn 
 			FROM filtred
 		) t1
 		WHERE rn = 1
