@@ -33,8 +33,8 @@ def clean_events(filepath_or_buffer) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[s
     df['revenue_usd'] =rew_to_num.fillna(0.0)
 
     country_rows = df['country'].astype(str).str.strip().str.upper()
-    invalid_country_mask = country_rows.isin(['NAN', 'NULL', 'NONE', '', 'NONE', 'UNKNOWN'])
-    df['country'] = country_rows.mask(invalid_country_mask, 'XX')
+    is_valid_country = country_rows.str.fullmatch(r"[A-Z]{2}")
+    df['country'] = country_rows.where(is_valid_country, 'XX')
 
     df['event_time'] = pd.to_datetime(df['event_time'], utc=True, errors='coerce')
     df['ingested_at'] = pd.to_datetime(df['ingested_at'], utc=True, errors='coerce')
