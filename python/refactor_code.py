@@ -1,6 +1,6 @@
 import pandas as pd
 
-def rev_daily(path: str, day: str) -> pd.DataFrame:
+def load_daily(path: str, day: str) -> pd.DataFrame:
 
     # reading only the necessary columns instead of the whole file
     use_cols = ["app_id", "media_source", "event_time", "revenue_usd"]
