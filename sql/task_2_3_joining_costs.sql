@@ -19,8 +19,9 @@ WITH filtred AS (
 			media_source,
 			event_time::date AS event_date,
 			CASE 
-				WHEN revenue_usd IS NULL OR revenue_usd = 'NULL' THEN 0.0
-				ELSE REPLACE(revenue_usd, ',', '.')::NUMERIC
+				WHEN NULLIF(TRIM(revenue_usd), '') IS NULL
+   				OR UPPER(TRIM(revenue_usd)) = 'NULL' THEN 0.0
+ 				ELSE REPLACE(TRIM(revenue_usd), ',', '.')::NUMERIC
 			END AS revenue	
 		FROM (
 			SELECT 
