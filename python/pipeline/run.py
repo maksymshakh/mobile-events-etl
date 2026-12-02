@@ -9,7 +9,8 @@ def run_pipeline(input_path: str, output_dir: str, since_date: str = None):
     if since_date and not df_clean.empty:
         since_dt = pd.to_datetime(since_date, utc=True)
         df_clean = df_clean[df_clean['ingested_at'] >= since_dt].copy()
-        metrics['rows_out'] = len(df_clean)
+        
+    metrics['rows_out'] = len(df_clean)
         
     if not df_clean.empty:
         df_clean['event_date'] = df_clean['event_time'].dt.strftime('%Y-%m-%d')
