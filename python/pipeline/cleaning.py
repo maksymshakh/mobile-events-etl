@@ -16,7 +16,7 @@ def load_raw(input_path) -> pd.DataFrame:
     
 def clean_events(filepath_or_buffer) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
 
-    df = pd.read_csv(filepath_or_buffer, dtype=str)
+    df = load_raw(filepath_or_buffer)
     rows_in = len(df)
 
     if 'is_test' in df.columns:
