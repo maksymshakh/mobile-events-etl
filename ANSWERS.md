@@ -43,17 +43,29 @@ Instead of writing directly to the destination folder, we first write everything
 
 ## TASK 3.3
 
-**Issues**
-1. Type casting using `.astype(float)` can lead to errors if the data is incorrect.
-2. Using `str.startswith(day)` may fail if `event_time` contains a `NaN` value and will not be able to correctly match different time data.
-3. Concatenating dimensions by joining strings (`app_id + “-” + media_source`) will result in incorrect data aggregation. You must group by individual columns.
-4. Using a loop, which is slower, instead of aggregating with `groupby`.
+**Issues (ranked by business impact)**
+
+1. Test events are not filtered out, so revenue is inflated. The numbers look normal, so nobody notices.
+2. Duplicates of the same `event_id` are counted several times, which also inflates revenue silently.
+3. Missing revenue (`NULL` or empty) is read as `NaN`, and `totals.get(key, 0) + NaN` turns the whole total for that app and media source into `NaN`. Text values like `"15,00"` make `.astype(float)` crash.
+4. `row["app_id"] + "-" + row["media_source"]` raises a `TypeError` when a value is `NaN` or a number. The merged key is also ambiguous if a value contains `-`, and it does not allow analysing one dimension separately.
+5. `str.startswith(day)` compares text, not dates: `NaN` in `event_time` makes the filter crash, and a time zone offset can put an event on the wrong day.
+6. If there are no events for the day, the result has no `revenue` column and `sort_values` raises a `KeyError`.
+7. `iterrows()` is slow on large files, and the whole CSV is read even though only a few columns are needed.
+
+Silent errors in the numbers come first, crashes second, performance last.
 
 **What's been fixed**
-- Replaced the `iterrows()` loop with `.groupby()`.
-- Replaced commas in numbers by filling in incorrect data and empty values with zeros (0.0).
-- When importing CSV files, only the necessary columns were loaded.
-- Instead of two merged columns, separate columns (`app_id`, `media_source`) are returned.
+- Test events are removed using `is_test`.
+- Duplicates are removed: only the latest copy of each `event_id` (by `ingested_at`) is kept.
+- `event_time` is parsed with `pd.to_datetime(..., utc=True, errors="coerce")` and compared as a date, not as a string.
+- Revenue: commas are replaced with dots, empty and invalid values become `0.0` via `pd.to_numeric(errors="coerce")`.
+- Grouping uses separate columns with `groupby(..., dropna=False)`, so rows with a missing `media_source` are kept instead of crashing or disappearing.
+- An empty day returns an empty table with the expected columns instead of an error.
+- The loop is replaced with a vectorized `groupby`, and only the needed columns are read.
+
+**Signature change**
+The name and parameters stay the same: `load_daily(path, day)`. The output changed: instead of one merged `key` column, the function returns separate `app_id`, `media_source` and `revenue_usd` columns. This avoids ambiguous keys and lets analysts filter or group by each dimension.
 
 ## TASK 4.1
 
