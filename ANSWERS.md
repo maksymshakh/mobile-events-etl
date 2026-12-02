@@ -22,9 +22,13 @@ A `FULL OUTER JOIN`, combined with `COALESCE` and `NULLIF`, ensures that we reta
 
 ## TASK 2.4
 
-In my opinion, you should filter by `ingested_at`, because events from mobile devices may arrive with a delay (for example, when the user didn’t have an internet connection). Filtering by `ingested_at` ensures that we capture all new or corrected records that the database has logged recently, regardless of when the event actually occurred.
-An optimal check window might be every 3–7 days from the last upload date.
-There is a risk that corrections will arrive later than this window (for example, on the 8th day); without manual adjustment, they will not be included in the cleaned table. Implementing an incremental approach requires slightly more resources, as an additional check of all data is performed to ensure that only new, unique data is added. 
+I filter by `ingested_at`, not `event_time`, because mobile events can arrive with a delay (for example, the user was offline). `ingested_at` shows when the record reached us, so every new or corrected record gets a fresh `ingested_at` and is picked up by the next run, no matter how old its `event_time` is.
+
+The load window starts from a watermark: `MAX(ingested_at)` already present in `events_clean`, minus a 1-day overlap. I do not use `CURRENT_DATE - N days`, because if the job does not run for several days, a fixed window would skip that data forever. With a watermark, the next run automatically catches up.
+
+The 1-day overlap covers records that land in staging slightly out of order. Re-reading them is safe: `ON CONFLICT (event_id) DO UPDATE ... WHERE EXCLUDED.ingested_at >= events_clean.ingested_at` updates existing rows instead of creating duplicates and never replaces a newer version with an older one.
+
+The remaining risk is a manual backfill of old files with an `ingested_at` earlier than the watermark. In that case I would run a one-off reload for the affected period. Compared to a full reload, the incremental approach reads much less data on each run.
 
 ## TASK 2.5
 
