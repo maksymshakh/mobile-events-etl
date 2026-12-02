@@ -5,7 +5,7 @@ from typing import Tuple, Dict, Any
 
 def load_raw(input_path) -> pd.DataFrame:
     if isinstance(input_path, (str, os.PathLike)) and os.path.isdir(input_path):
-        files = sorted(glob.glob(os.path.join(input_path, "*.csv")))
+        files = sorted(glob.glob(os.path.join(input_path, "events*.csv")))
         if not files:
             raise FileNotFoundError(f"No CSV files found in {input_path}")
         return pd.concat(
