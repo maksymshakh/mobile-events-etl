@@ -8,7 +8,7 @@ def load_daily(path: str, day: str) -> pd.DataFrame:
 
     # drop test events
     is_test = df["is_test"].astype(str).str.lower().isin(["true", "1"])
-    df = df[~is_test]
+    df = df[~is_test].copy()
 
     # keep only the latest copy of each event
     df["ingested_at"] = pd.to_datetime(df["ingested_at"], utc=True, errors="coerce")
@@ -30,7 +30,7 @@ def load_daily(path: str, day: str) -> pd.DataFrame:
     )
     df['revenue_usd'] = pd.to_numeric(revenue_cleaning, errors='coerce').fillna(0.0)
 
-    result = df.groupby(['app_id', 'media_source'] ,as_index=False)['revenue_usd'].sum().sort_values(by='revenue_usd', ascending=False)
+    result = df.groupby(['app_id', 'media_source'] ,as_index=False, dropna=False)['revenue_usd'].sum().sort_values(by='revenue_usd', ascending=False)
     return result
 
 
