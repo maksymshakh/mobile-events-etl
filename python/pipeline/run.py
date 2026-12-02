@@ -36,6 +36,7 @@ def run_pipeline(input_path: str, output_dir: str, since_date: str = None):
     )
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run daily ETL clean events pipeline.")
     parser.add_argument("--input", required=True, help="Path to a raw CSV file or a folder with CSV files (e.g. data/)")
     parser.add_argument("--input", required=True, help="Path to input raw CSV file")
     parser.add_argument("--output", required=True, help="Path to the folder where the results should be saved")
