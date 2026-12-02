@@ -8,7 +8,9 @@ def run_pipeline(input_path: str, output_dir: str, since_date: str = None):
 
     if since_date and not df_clean.empty:
         since_dt = pd.to_datetime(since_date, utc=True)
-        df_clean = df_clean[df_clean['ingested_at'] >= since_dt].copy()
+        new_rows = df_clean['ingested_at'] >= since_dt
+        affected_days = df_clean.loc[new_rows, 'event_time'].dt.date.unique()
+        df_clean = df_clean[df_clean['event_time'].dt.date.isin(affected_days)].copy()
         
     metrics['rows_out'] = len(df_clean)
         
