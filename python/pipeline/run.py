@@ -20,7 +20,7 @@ def run_pipeline(input_path: str, output_dir: str, since_date: str = None):
             partition_cols=['event_date'],
             index=False,
             engine='pyarrow',
-            existing_data_behavior='overwrite_or_ignore'
+            existing_data_behavior='delete_matching'
         )
 
     if not df_quarantine.empty:
