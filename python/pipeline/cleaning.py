@@ -1,6 +1,19 @@
+import glob
+import os
 import pandas as pd
 from typing import Tuple, Dict, Any
 
+def load_raw(input_path) -> pd.DataFrame:
+    if isinstance(input_path, (str, os.PathLike)) and os.path.isdir(input_path):
+        files = sorted(glob.glob(os.path.join(input_path, "*.csv")))
+        if not files:
+            raise FileNotFoundError(f"No CSV files found in {input_path}")
+        return pd.concat(
+            (pd.read_csv(f, dtype=str) for f in files),
+            ignore_index=True,
+        )
+    return pd.read_csv(input_path, dtype=str)
+    
 def clean_events(filepath_or_buffer) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
 
     df = pd.read_csv(filepath_or_buffer, dtype=str)
